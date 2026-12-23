@@ -63,7 +63,7 @@ public record FailoverConfig(String limbo, Set<String> servers, Map<String, Stri
     }
 
     /** Optional Note Block Studio (.nbs) background music played to players waiting on limbo. */
-    public record Music(String file, Sound.Source source, float volume, boolean loop) {}
+    public record Music(String file, Sound.Source source, float volume, boolean loop, Duration fadeOut) {}
 
     /** Whether the player is parked on the limbo server right now. */
     public boolean isLimbo(Player player) {

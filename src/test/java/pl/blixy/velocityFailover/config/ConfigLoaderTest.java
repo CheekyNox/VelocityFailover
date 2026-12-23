@@ -177,6 +177,7 @@ class ConfigLoaderTest {
                   source: "player"
                   volume: 0.45
                   loop: false
+                  fade-out-ms: 3500
                 """);
 
         FailoverConfig config = ConfigLoader.load(directory);
@@ -185,6 +186,7 @@ class ConfigLoaderTest {
         assertEquals(Sound.Source.PLAYER, config.music().source());
         assertEquals(0.45f, config.music().volume(), 0.001f);
         assertEquals(false, config.music().loop());
+        assertEquals(Duration.ofMillis(3500), config.music().fadeOut());
     }
 
     private void writeConfig(String yaml) throws IOException {

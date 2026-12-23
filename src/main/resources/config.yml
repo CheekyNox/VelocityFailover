@@ -107,6 +107,8 @@ music:
   source: "record"
   volume: 0.7
   loop: true
+  # Smoothly fade out waiting music over this duration once the server enters RECOVERY (ms).
+  fade-out-ms: 2000
 
 # Action bar animation for players waiting on limbo
 action-bar:

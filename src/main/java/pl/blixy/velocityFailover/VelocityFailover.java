@@ -163,7 +163,8 @@ public final class VelocityFailover {
             logger.info("[Failover] Loaded NBS music '{}' ({} ticks, {} ms/tick)",
                     song.name().isBlank() ? music.file() : song.name(), song.length(), song.tickInterval().toMillis());
             tasks.add(proxy.getScheduler().buildTask(this,
-                            new WaitingMusic(proxy, config, waiting, song, music.source(), music.volume(), music.loop()))
+                            new WaitingMusic(proxy, config, waiting, activeStates, song,
+                                    music.source(), music.volume(), music.loop(), music.fadeOut()))
                     .repeat(song.tickInterval())
                     .schedule());
         } catch (IOException | RuntimeException e) {

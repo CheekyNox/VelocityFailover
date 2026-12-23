@@ -130,7 +130,8 @@ public final class ConfigLoader {
                         music.string("file", "").trim(),
                         parseSource(music.string("source", "record"), Sound.Source.RECORD),
                         Math.max(0.0f, music.decimal("volume", 0.7f)),
-                        music.bool("loop", true)));
+                        music.bool("loop", true),
+                        clampedMillis(music, "fade-out-ms", 2000, 0)));
     }
 
     private static Sound.Source parseSource(String raw, Sound.Source fallback) {
