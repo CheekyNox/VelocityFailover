@@ -8,12 +8,19 @@ import net.kyori.adventure.title.Title;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 /** Everything read from config.yml, with the messages already parsed so no handler parses MiniMessage per player. */
-public record FailoverConfig(String limbo, Set<String> servers, Recovery recovery, List<String> shutdownKeywords,
-                             Messages messages, ActionBar actionBar, TitleAnimation titleAnimation, Sounds sounds) {
+public record FailoverConfig(String limbo, Set<String> servers, Map<String, String> serverNames, Recovery recovery,
+                             List<String> shutdownKeywords, Messages messages, ActionBar actionBar,
+                             TitleAnimation titleAnimation, Sounds sounds) {
+
+    /** Returns the player-facing display name for a server, falling back to its Velocity ID. */
+    public String displayName(String server) {
+        return serverNames.getOrDefault(server, server);
+    }
 
     public record Recovery(Duration pingInterval, int pingsToReady, Duration gracePeriod, Duration transferInterval,
                            Duration pingTimeout) {}

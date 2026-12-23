@@ -14,6 +14,12 @@ groups:
       - "spawn1"
       - "spawn2"
 
+# Optional player-facing display names used for the {server} placeholder.
+# Any server not listed here falls back to its Velocity server ID.
+server-names:
+  lobby1: "Lobby 1"
+  lobby2: "Lobby 2"
+
 # Recovery monitor settings (pings OFFLINE and RECOVERY servers)
 recovery:
   # Interval between pings for offline/recovering servers (ms)

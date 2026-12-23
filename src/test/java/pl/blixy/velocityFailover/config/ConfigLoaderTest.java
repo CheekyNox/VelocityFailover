@@ -154,6 +154,21 @@ class ConfigLoaderTest {
         assertTrue(config.sounds().repeatWaiting());
     }
 
+    @Test
+    void parsesServerDisplayNamesAndFallsBackToServerId() throws IOException {
+        writeConfig("""
+                server-names:
+                  lobby: "Лобби"
+                  build: "Строительный"
+                """);
+
+        FailoverConfig config = ConfigLoader.load(directory);
+
+        assertEquals("Лобби", config.displayName("lobby"));
+        assertEquals("Строительный", config.displayName("build"));
+        assertEquals("unknown", config.displayName("unknown"));
+    }
+
     private void writeConfig(String yaml) throws IOException {
         Files.writeString(directory.resolve("config.yml"), yaml);
     }

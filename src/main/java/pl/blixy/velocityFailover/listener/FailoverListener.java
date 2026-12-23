@@ -79,7 +79,7 @@ public final class FailoverListener {
         UUID uuid = event.getPlayer().getUniqueId();
         boolean added = waiting.add(uuid, server);
         event.setResult(KickedFromServerEvent.RedirectPlayer.create(
-                limbo, FailoverConfig.withServer(config.messages().sentToLimbo(), server)));
+                limbo, FailoverConfig.withServer(config.messages().sentToLimbo(), config.displayName(server))));
         if (added && !config.sounds().repeatWaiting()) {
             config.sounds().waiting().ifPresent(sound -> event.getPlayer().playSound(sound, Sound.Emitter.self()));
         }
@@ -100,7 +100,7 @@ public final class FailoverListener {
 
         event.setResult(ServerPreConnectEvent.ServerResult.denied());
         if (shouldNotifyBlocked(uuid)) {
-            config.messages().connectionBlocked().send(event.getPlayer(), server);
+            config.messages().connectionBlocked().send(event.getPlayer(), config.displayName(server));
         }
     }
 

@@ -32,7 +32,7 @@ public final class WaitingActionBar implements Runnable {
         Component template = frames.get(frame);
         frame = (frame + 1) % frames.size();
         for (Map.Entry<UUID, String> entry : waiting.snapshot().entrySet()) {
-            Component message = FailoverConfig.withServer(template, entry.getValue());
+            Component message = FailoverConfig.withServer(template, config.displayName(entry.getValue()));
             proxy.getPlayer(entry.getKey()).filter(config::isLimbo).ifPresent(player -> player.sendActionBar(message));
         }
     }

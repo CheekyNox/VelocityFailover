@@ -64,7 +64,7 @@ public final class WaitingTitles implements Runnable {
                     return new FrameCursor(connecting, (current.index + 1) % frames.size());
                 });
 
-                player.showTitle(FailoverConfig.withServer(frames.get(cursor.index % frames.size()), server));
+                player.showTitle(FailoverConfig.withServer(frames.get(cursor.index % frames.size()), config.displayName(server)));
                 if (!connecting && config.sounds().repeatWaiting()) {
                     config.sounds().waiting().ifPresent(sound -> player.playSound(sound, Sound.Emitter.self()));
                 }

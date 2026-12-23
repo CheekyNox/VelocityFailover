@@ -119,7 +119,7 @@ public final class Failover {
                     logger.warn("[Failover] Failed to move player {} to limbo: {}", player.getUsername(), reason);
                     return;
                 }
-                player.sendMessage(FailoverConfig.withServer(config.messages().sentToLimbo(), name));
+                player.sendMessage(FailoverConfig.withServer(config.messages().sentToLimbo(), config.displayName(name)));
                 if (!config.sounds().repeatWaiting()) {
                     config.sounds().waiting().ifPresent(sound -> player.playSound(sound, Sound.Emitter.self()));
                 }

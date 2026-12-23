@@ -15,6 +15,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -62,6 +63,13 @@ public final class ConfigLoader {
             servers.addAll(new Section(group).strings("servers", List.of()));
         }
 
+        Map<String, String> serverNames = new HashMap<>();
+        for (Map.Entry<String, Object> entry : root.section("server-names").values().entrySet()) {
+            if (entry.getValue() instanceof String label && !label.isBlank()) {
+                serverNames.put(entry.getKey(), label);
+            }
+        }
+
         Section recovery = root.section("recovery");
         Section messages = root.section("messages");
         Section titles = root.section("titles");
@@ -92,6 +100,7 @@ public final class ConfigLoader {
         return new FailoverConfig(
                 root.string("limbo-server", "limbo"),
                 Set.copyOf(servers),
+                Map.copyOf(serverNames),
                 new FailoverConfig.Recovery(
                         clampedMillis(recovery, "ping-interval-ms", 2000, 100),
                         Math.max(1, recovery.integer("pings-to-ready", 3)),

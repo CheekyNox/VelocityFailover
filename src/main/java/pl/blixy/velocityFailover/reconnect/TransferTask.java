@@ -83,7 +83,7 @@ final class TransferTask implements Consumer<ScheduledTask> {
                     attempts.remove(uuid);
                     next.sendActionBar(Component.empty());
                     next.resetTitle();
-                    next.sendMessage(FailoverConfig.withServer(config.messages().reconnecting(), name));
+                    next.sendMessage(FailoverConfig.withServer(config.messages().reconnecting(), config.displayName(name)));
                     return;
                 }
 
