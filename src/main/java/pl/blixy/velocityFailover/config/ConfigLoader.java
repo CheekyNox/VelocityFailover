@@ -1,10 +1,13 @@
 package pl.blixy.velocityFailover.config;
 
+import net.kyori.adventure.key.InvalidKeyException;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.title.Title;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
@@ -22,6 +25,7 @@ import java.util.Set;
 /** Copies the bundled config.yml on first start and reads it into a {@link FailoverConfig}; a missing key keeps its default. */
 public final class ConfigLoader {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(ConfigLoader.class);
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
     private static final List<TitleFrame> DEFAULT_WAITING_TITLES = List.of(
             new TitleFrame("<red><bold>Server unavailable.</bold>", "<gray>Please wait..."),
@@ -31,6 +35,8 @@ public final class ConfigLoader {
             new TitleFrame("<green><bold>Reconnecting.</bold>", "<gray>Please wait..."),
             new TitleFrame("<green><bold>Reconnecting..</bold>", "<gray>Please wait..."),
             new TitleFrame("<green><bold>Reconnecting...</bold>", "<gray>Please wait..."));
+    private static final List<String> DEFAULT_SHUTDOWN_KEYWORDS = List.of(
+            "Server closed", "Server shutting down", "Connection reset", "Read timed out");
 
     private ConfigLoader() {}
 
@@ -68,48 +74,66 @@ public final class ConfigLoader {
                         .map(frame -> MINI_MESSAGE.deserialize(waiting.replace("{spinner}", frame)))
                         .toList();
         Title.Times notificationTitleTimes = Title.Times.times(
-                titles.millis("fade-in-ms", 300),
-                titles.millis("stay-ms", 2500),
-                titles.millis("fade-out-ms", 500));
+                clampedMillis(titles, "fade-in-ms", 300, 0),
+                clampedMillis(titles, "stay-ms", 2500, 0),
+                clampedMillis(titles, "fade-out-ms", 500, 0));
         Title.Times animationTitleTimes = Title.Times.times(
                 Duration.ZERO,
-                titles.millis("animation-stay-ms", 30000),
+                clampedMillis(titles, "animation-stay-ms", 30000, 100),
                 Duration.ZERO);
         List<Title> waitingTitles = titleFrames(
                 titles, "waiting", "sent-to-limbo", DEFAULT_WAITING_TITLES, animationTitleTimes);
         List<Title> connectingTitles = titleFrames(
                 titles, "connecting", "reconnecting", DEFAULT_CONNECTING_TITLES, animationTitleTimes);
 
+        Section waitingSound = sounds.section("waiting");
+        Section connectingSound = sounds.section("connecting");
+
         return new FailoverConfig(
                 root.string("limbo-server", "limbo"),
                 Set.copyOf(servers),
                 new FailoverConfig.Recovery(
-                        recovery.millis("ping-interval-ms", 2000),
-                        recovery.integer("pings-to-ready", 3),
-                        recovery.millis("grace-period-ms", 5000),
-                        recovery.millis("transfer-interval-ms", 50),
-                        recovery.millis("ping-timeout-ms", 2000)),
-                root.strings("shutdown-keywords", List.of("Server closed", "Server shutting down")),
+                        clampedMillis(recovery, "ping-interval-ms", 2000, 100),
+                        Math.max(1, recovery.integer("pings-to-ready", 3)),
+                        clampedMillis(recovery, "grace-period-ms", 5000, 0),
+                        clampedMillis(recovery, "transfer-interval-ms", 50, 1),
+                        clampedMillis(recovery, "ping-timeout-ms", 2000, 100)),
+                root.strings("shutdown-keywords", DEFAULT_SHUTDOWN_KEYWORDS),
                 new FailoverConfig.Messages(
                         messages.component("sent-to-limbo", "<red>The server is temporarily unavailable. You will be moved back automatically when it returns."),
                         messages.component("reconnecting", "<green>The server is back online! Reconnecting..."),
                         notification(messages, titles, "connection-blocked",
                                 "<red>This server is currently unavailable. Please try again in a moment.",
-                                "<red><bold>Server unavailable</bold>", "<gray>Please try again in a moment", notificationTitleTimes)),
-                new FailoverConfig.ActionBar(actionBar.millis("interval-ms", 400), frames),
+                                "<red><bold>Server unavailable</bold>", "<gray>Please try again in a moment", notificationTitleTimes),
+                        clampedMillis(messages, "connection-blocked-cooldown-ms", 1500, 0)),
+                new FailoverConfig.ActionBar(clampedMillis(actionBar, "interval-ms", 400, 50), frames),
                 new FailoverConfig.TitleAnimation(
-                        titles.millis("interval-ms", 1000),
-                        titles.millis("connecting-delay-ms", 2000),
+                        clampedMillis(titles, "interval-ms", 1000, 100),
+                        clampedMillis(titles, "connecting-delay-ms", 2000, 0),
                         waitingTitles,
                         connectingTitles),
                 new FailoverConfig.Sounds(
-                        sound(sounds.section("waiting"), "minecraft:entity.experience_orb.pickup", 0.5f, 1.0f),
-                        sound(sounds.section("connecting"), "minecraft:entity.player.levelup", 1.0f, 1.0f)));
+                        sound(waitingSound, "minecraft:entity.experience_orb.pickup", 0.5f, 1.0f),
+                        waitingSound.bool("repeat", false),
+                        sound(connectingSound, "minecraft:entity.player.levelup", 1.0f, 1.0f)));
+    }
+
+    private static Duration clampedMillis(Section section, String key, long fallback, long min) {
+        long value = section.longValue(key, fallback);
+        return Duration.ofMillis(Math.max(min, value));
     }
 
     private static Optional<Sound> sound(Section section, String fallbackName, float fallbackVolume, float fallbackPitch) {
         String name = section.string("name", fallbackName);
         if (name.isBlank()) {
+            return Optional.empty();
+        }
+
+        Key key;
+        try {
+            key = Key.key(name);
+        } catch (InvalidKeyException e) {
+            LOGGER.warn("[Failover] Invalid sound key '{}', disabling sound: {}", name, e.getMessage());
             return Optional.empty();
         }
 
@@ -120,9 +144,9 @@ public final class ConfigLoader {
             source = Sound.Source.MASTER;
         }
         return Optional.of(Sound.sound(
-                Key.key(name), source,
-                section.decimal("volume", fallbackVolume),
-                section.decimal("pitch", fallbackPitch)));
+                key, source,
+                Math.max(0.0f, section.decimal("volume", fallbackVolume)),
+                Math.max(0.0f, section.decimal("pitch", fallbackPitch))));
     }
 
     private static List<Title> titleFrames(Section titles, String key, String legacyKey,
@@ -195,21 +219,30 @@ public final class ConfigLoader {
             return values.get(key) instanceof String value ? value : fallback;
         }
 
-        @SuppressWarnings("unchecked")
+        boolean bool(String key, boolean fallback) {
+            return values.get(key) instanceof Boolean value ? value : fallback;
+        }
+
         List<String> strings(String key, List<String> fallback) {
-            return values.get(key) instanceof List<?> list ? (List<String>) list : fallback;
+            if (!(values.get(key) instanceof List<?> list)) {
+                return fallback;
+            }
+            return list.stream()
+                    .filter(String.class::isInstance)
+                    .map(String.class::cast)
+                    .toList();
         }
 
         int integer(String key, int fallback) {
             return values.get(key) instanceof Number value ? value.intValue() : fallback;
         }
 
-        float decimal(String key, float fallback) {
-            return values.get(key) instanceof Number value ? value.floatValue() : fallback;
+        long longValue(String key, long fallback) {
+            return values.get(key) instanceof Number value ? value.longValue() : fallback;
         }
 
-        Duration millis(String key, long fallback) {
-            return Duration.ofMillis(values.get(key) instanceof Number value ? value.longValue() : fallback);
+        float decimal(String key, float fallback) {
+            return values.get(key) instanceof Number value ? value.floatValue() : fallback;
         }
 
         Component component(String key, String fallback) {

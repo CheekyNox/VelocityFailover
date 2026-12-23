@@ -3,6 +3,7 @@ package pl.blixy.velocityFailover.config;
 import com.velocitypowered.api.proxy.Player;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.title.Title;
 
 import java.time.Duration;
@@ -17,7 +18,8 @@ public record FailoverConfig(String limbo, Set<String> servers, Recovery recover
     public record Recovery(Duration pingInterval, int pingsToReady, Duration gracePeriod, Duration transferInterval,
                            Duration pingTimeout) {}
 
-    public record Messages(Component sentToLimbo, Component reconnecting, Notification connectionBlocked) {}
+    public record Messages(Component sentToLimbo, Component reconnecting, Notification connectionBlocked,
+                           Duration blockedCooldown) {}
 
     /** A chat message with an optional title shown at the same point in the failover flow. */
     public record Notification(Component chat, Optional<Title> title) {
@@ -25,6 +27,11 @@ public record FailoverConfig(String limbo, Set<String> servers, Recovery recover
         public void send(Player player) {
             player.sendMessage(chat);
             showTitle(player);
+        }
+
+        public void send(Player player, String server) {
+            player.sendMessage(withServer(chat, server));
+            title.map(t -> withServer(t, server)).ifPresent(player::showTitle);
         }
 
         public void showTitle(Player player) {
@@ -40,10 +47,29 @@ public record FailoverConfig(String limbo, Set<String> servers, Recovery recover
                                  List<Title> waitingFrames, List<Title> connectingFrames) {}
 
     /** Optional client-side sounds for the two phases of the reconnect flow. */
-    public record Sounds(Optional<Sound> waiting, Optional<Sound> connecting) {}
+    public record Sounds(Optional<Sound> waiting, boolean repeatWaiting, Optional<Sound> connecting) {
+
+        /** Convenience constructor preserving the old default (non-repeating waiting sound). */
+        public Sounds(Optional<Sound> waiting, Optional<Sound> connecting) {
+            this(waiting, false, connecting);
+        }
+    }
 
     /** Whether the player is parked on the limbo server right now. */
     public boolean isLimbo(Player player) {
         return player.getCurrentServer().map(connection -> connection.getServerInfo().getName().equals(limbo)).orElse(false);
+    }
+
+    /** Replaces {@code {server}} in a pre-parsed component without re-running MiniMessage. */
+    public static Component withServer(Component component, String server) {
+        return component.replaceText(TextReplacementConfig.builder()
+                .matchLiteral("{server}")
+                .replacement(server)
+                .build());
+    }
+
+    /** Replaces {@code {server}} in a pre-parsed title without re-running MiniMessage. */
+    public static Title withServer(Title title, String server) {
+        return Title.title(withServer(title.title(), server), withServer(title.subtitle(), server), title.times());
     }
 }
