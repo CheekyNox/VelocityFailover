@@ -169,6 +169,24 @@ class ConfigLoaderTest {
         assertEquals("unknown", config.displayName("unknown"));
     }
 
+    @Test
+    void parsesMusicSettings() throws IOException {
+        writeConfig("""
+                music:
+                  file: "Clocks.nbs"
+                  source: "player"
+                  volume: 0.45
+                  loop: false
+                """);
+
+        FailoverConfig config = ConfigLoader.load(directory);
+
+        assertEquals("Clocks.nbs", config.music().file());
+        assertEquals(Sound.Source.PLAYER, config.music().source());
+        assertEquals(0.45f, config.music().volume(), 0.001f);
+        assertEquals(false, config.music().loop());
+    }
+
     private void writeConfig(String yaml) throws IOException {
         Files.writeString(directory.resolve("config.yml"), yaml);
     }

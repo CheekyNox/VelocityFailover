@@ -96,6 +96,7 @@ public final class ConfigLoader {
 
         Section waitingSound = sounds.section("waiting");
         Section connectingSound = sounds.section("connecting");
+        Section music = root.section("music");
 
         return new FailoverConfig(
                 root.string("limbo-server", "limbo"),
@@ -124,7 +125,20 @@ public final class ConfigLoader {
                 new FailoverConfig.Sounds(
                         sound(waitingSound, "minecraft:entity.experience_orb.pickup", 0.5f, 1.0f),
                         waitingSound.bool("repeat", false),
-                        sound(connectingSound, "minecraft:entity.player.levelup", 1.0f, 1.0f)));
+                        sound(connectingSound, "minecraft:entity.player.levelup", 1.0f, 1.0f)),
+                new FailoverConfig.Music(
+                        music.string("file", "").trim(),
+                        parseSource(music.string("source", "record"), Sound.Source.RECORD),
+                        Math.max(0.0f, music.decimal("volume", 0.7f)),
+                        music.bool("loop", true)));
+    }
+
+    private static Sound.Source parseSource(String raw, Sound.Source fallback) {
+        try {
+            return Sound.Source.valueOf(raw.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+            return fallback;
+        }
     }
 
     private static Duration clampedMillis(Section section, String key, long fallback, long min) {

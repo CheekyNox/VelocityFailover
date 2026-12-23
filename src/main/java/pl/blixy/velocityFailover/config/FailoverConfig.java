@@ -15,7 +15,7 @@ import java.util.Set;
 /** Everything read from config.yml, with the messages already parsed so no handler parses MiniMessage per player. */
 public record FailoverConfig(String limbo, Set<String> servers, Map<String, String> serverNames, Recovery recovery,
                              List<String> shutdownKeywords, Messages messages, ActionBar actionBar,
-                             TitleAnimation titleAnimation, Sounds sounds) {
+                             TitleAnimation titleAnimation, Sounds sounds, Music music) {
 
     /** Returns the player-facing display name for a server, falling back to its Velocity ID. */
     public String displayName(String server) {
@@ -61,6 +61,9 @@ public record FailoverConfig(String limbo, Set<String> servers, Map<String, Stri
             this(waiting, false, connecting);
         }
     }
+
+    /** Optional Note Block Studio (.nbs) background music played to players waiting on limbo. */
+    public record Music(String file, Sound.Source source, float volume, boolean loop) {}
 
     /** Whether the player is parked on the limbo server right now. */
     public boolean isLimbo(Player player) {

@@ -15,6 +15,8 @@ import pl.blixy.velocityFailover.command.StatusCommand;
 import pl.blixy.velocityFailover.config.ConfigLoader;
 import pl.blixy.velocityFailover.config.FailoverConfig;
 import pl.blixy.velocityFailover.listener.FailoverListener;
+import pl.blixy.velocityFailover.music.NbsSong;
+import pl.blixy.velocityFailover.music.WaitingMusic;
 import pl.blixy.velocityFailover.reconnect.Failover;
 import pl.blixy.velocityFailover.reconnect.WaitingActionBar;
 import pl.blixy.velocityFailover.reconnect.WaitingPlayers;
@@ -136,6 +138,37 @@ public final class VelocityFailover {
         tasks.add(proxy.getScheduler().buildTask(this, new WaitingTitles(proxy, config, waiting, activeStates))
                 .repeat(config.titleAnimation().interval())
                 .schedule());
+        scheduleMusic(config);
+    }
+
+    private void scheduleMusic(FailoverConfig config) {
+        FailoverConfig.Music music = config.music();
+        if (music.file().isEmpty() || music.volume() <= 0.0f) {
+            return;
+        }
+
+        Path baseDir = dataDirectory.toAbsolutePath().normalize();
+        Path songPath = baseDir.resolve(music.file()).normalize();
+        if (!songPath.startsWith(baseDir)) {
+            logger.warn("[Failover] Ignoring music file outside plugin directory: {}", music.file());
+            return;
+        }
+        if (!java.nio.file.Files.isRegularFile(songPath)) {
+            logger.warn("[Failover] Music file not found: {}", songPath);
+            return;
+        }
+
+        try {
+            NbsSong song = NbsSong.load(songPath);
+            logger.info("[Failover] Loaded NBS music '{}' ({} ticks, {} ms/tick)",
+                    song.name().isBlank() ? music.file() : song.name(), song.length(), song.tickInterval().toMillis());
+            tasks.add(proxy.getScheduler().buildTask(this,
+                            new WaitingMusic(proxy, config, waiting, song, music.source(), music.volume(), music.loop()))
+                    .repeat(song.tickInterval())
+                    .schedule());
+        } catch (IOException | RuntimeException e) {
+            logger.error("[Failover] Failed to load NBS music '{}'", songPath, e);
+        }
     }
 
     private void stop() {

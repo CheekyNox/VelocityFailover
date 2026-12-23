@@ -100,6 +100,14 @@ sounds:
     volume: 1.0
     pitch: 1.0
 
+# Optional Note Block Studio (.nbs) background music played while waiting on limbo (no resource pack needed).
+# Place the .nbs file inside plugins/velocityfailover/ and set its filename here. Leave "" to disable.
+music:
+  file: ""
+  source: "record"
+  volume: 0.7
+  loop: true
+
 # Action bar animation for players waiting on limbo
 action-bar:
   # Frame update interval (ms)
