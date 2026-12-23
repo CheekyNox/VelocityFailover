@@ -120,6 +120,40 @@ class ConfigLoaderTest {
         assertEquals(1.5f, config.sounds().waiting().orElseThrow().pitch());
     }
 
+    @Test
+    void handlesInvalidSoundKeysAndClampsInvalidTimings() throws IOException {
+        writeConfig("""
+                recovery:
+                  ping-interval-ms: 0
+                  pings-to-ready: 0
+                  transfer-interval-ms: -5
+                  ping-timeout-ms: 10
+                shutdown-keywords:
+                  - "Server closed"
+                  - 123
+                sounds:
+                  waiting:
+                    name: "INVALID KEY WITH SPACES"
+                    repeat: true
+                action-bar:
+                  interval-ms: 5
+                titles:
+                  interval-ms: 10
+                """);
+
+        FailoverConfig config = ConfigLoader.load(directory);
+
+        assertEquals(Duration.ofMillis(100), config.recovery().pingInterval());
+        assertEquals(1, config.recovery().pingsToReady());
+        assertEquals(Duration.ofMillis(1), config.recovery().transferInterval());
+        assertEquals(Duration.ofMillis(100), config.recovery().pingTimeout());
+        assertEquals(Duration.ofMillis(50), config.actionBar().interval());
+        assertEquals(Duration.ofMillis(100), config.titleAnimation().interval());
+        assertEquals(1, config.shutdownKeywords().size());
+        assertTrue(config.sounds().waiting().isEmpty());
+        assertTrue(config.sounds().repeatWaiting());
+    }
+
     private void writeConfig(String yaml) throws IOException {
         Files.writeString(directory.resolve("config.yml"), yaml);
     }

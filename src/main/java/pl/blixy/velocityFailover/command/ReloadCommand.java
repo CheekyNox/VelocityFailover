@@ -11,6 +11,7 @@ public final class ReloadCommand implements SimpleCommand {
     public static final String PERMISSION = "velocityfailover.reload";
 
     private static final Component RELOADED = MiniMessage.miniMessage().deserialize("<green>[Failover] Configuration reloaded successfully.");
+    private static final Component FAILED = MiniMessage.miniMessage().deserialize("<red>[Failover] Failed to reload configuration. Check console for details.");
 
     private final VelocityFailover plugin;
 
@@ -20,8 +21,8 @@ public final class ReloadCommand implements SimpleCommand {
 
     @Override
     public void execute(Invocation invocation) {
-        plugin.reload();
-        invocation.source().sendMessage(RELOADED);
+        boolean ok = plugin.reload();
+        invocation.source().sendMessage(ok ? RELOADED : FAILED);
     }
 
     @Override

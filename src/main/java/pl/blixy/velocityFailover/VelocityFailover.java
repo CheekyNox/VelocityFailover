@@ -11,6 +11,7 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.scheduler.ScheduledTask;
 import org.slf4j.Logger;
 import pl.blixy.velocityFailover.command.ReloadCommand;
+import pl.blixy.velocityFailover.command.StatusCommand;
 import pl.blixy.velocityFailover.config.ConfigLoader;
 import pl.blixy.velocityFailover.config.FailoverConfig;
 import pl.blixy.velocityFailover.listener.FailoverListener;
@@ -19,17 +20,20 @@ import pl.blixy.velocityFailover.reconnect.WaitingActionBar;
 import pl.blixy.velocityFailover.reconnect.WaitingPlayers;
 import pl.blixy.velocityFailover.reconnect.WaitingTitles;
 import pl.blixy.velocityFailover.server.RecoveryMonitor;
+import pl.blixy.velocityFailover.server.ServerState;
 import pl.blixy.velocityFailover.server.ServerStates;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Keeps players on the network through a backend crash: a shutdown kick parks them on limbo, the
- * server is pinged until it answers, then they are moved back one at a time. Everything is rebuilt
- * from the config on {@code /failoverreload}, so the listener and both tasks are torn down first.
+ * server is pinged until it answers, then they are moved back one at a time. {@code /failoverreload}
+ * loads the new config first and only swaps runtime state if loading succeeds, preserving waiting players
+ * and offline server tracking.
  */
 @Plugin(id = "velocityfailover", name = "VelocityFailover", version = BuildConstants.VERSION, url = "blixy.pl", authors = "blixy77")
 public final class VelocityFailover {
@@ -38,6 +42,10 @@ public final class VelocityFailover {
     private final Logger logger;
     private final Path dataDirectory;
     private final List<ScheduledTask> tasks = new ArrayList<>();
+    private final WaitingPlayers waiting = new WaitingPlayers();
+    private FailoverConfig activeConfig;
+    private ServerStates activeStates;
+    private Failover activeFailover;
     private FailoverListener listener;
 
     @Inject
@@ -49,9 +57,13 @@ public final class VelocityFailover {
 
     @Subscribe
     public void onInitialize(ProxyInitializeEvent event) {
-        start();
+        FailoverConfig config = loadConfig();
+        if (config != null) {
+            start(config, Map.of());
+        }
         CommandManager commands = proxy.getCommandManager();
         commands.register(commands.metaBuilder("failoverreload").plugin(this).build(), new ReloadCommand(this));
+        commands.register(commands.metaBuilder("failoverstatus").plugin(this).build(), new StatusCommand(this));
     }
 
     @Subscribe
@@ -59,40 +71,69 @@ public final class VelocityFailover {
         stop();
     }
 
-    public void reload() {
+    public synchronized boolean reload() {
+        FailoverConfig nextConfig = loadConfig();
+        if (nextConfig == null) {
+            return false;
+        }
+
+        Map<String, ServerState> previousStates = activeStates != null ? activeStates.snapshot() : Map.of();
         stop();
-        start();
+        waiting.retainServers(nextConfig.servers());
+        start(nextConfig, previousStates);
         logger.info("[Failover] Configuration reloaded.");
+        return true;
     }
 
-    private void start() {
-        FailoverConfig config;
+    public synchronized StatusSnapshot statusSnapshot() {
+        if (activeConfig == null || activeStates == null) {
+            return null;
+        }
+        return new StatusSnapshot(
+                activeConfig.limbo(),
+                proxy.getServer(activeConfig.limbo()).isPresent(),
+                activeStates.snapshot(),
+                waiting.countsByServer());
+    }
+
+    public record StatusSnapshot(String limbo, boolean limboRegistered, Map<String, ServerState> states,
+                                 Map<String, Integer> waitingCounts) {}
+
+    private FailoverConfig loadConfig() {
         try {
-            config = ConfigLoader.load(dataDirectory);
-        } catch (IOException e) {
+            return ConfigLoader.load(dataDirectory);
+        } catch (IOException | RuntimeException e) {
             logger.error("[Failover] Failed to load config!", e);
+            return null;
+        }
+    }
+
+    private void start(FailoverConfig config, Map<String, ServerState> previousStates) {
+        if (config.servers().isEmpty()) {
+            logger.warn("[Failover] No monitored servers configured. Plugin disabled.");
+            activeConfig = null;
+            activeStates = null;
             return;
         }
 
-        if (config.servers().isEmpty()) {
-            logger.warn("[Failover] No monitored servers configured. Plugin disabled.");
-            return;
+        if (proxy.getServer(config.limbo()).isEmpty()) {
+            logger.warn("[Failover] Limbo server '{}' is not registered in velocity.toml!", config.limbo());
         }
 
         logger.info("[Failover] Monitoring {} servers, limbo: {}", config.servers().size(), config.limbo());
-        WaitingPlayers waiting = new WaitingPlayers();
-        ServerStates states = new ServerStates(config.servers(), config.recovery().pingsToReady(), logger);
-        Failover failover = new Failover(this, proxy, logger, config, states, waiting);
+        activeConfig = config;
+        activeStates = new ServerStates(config.servers(), config.recovery().pingsToReady(), logger, previousStates);
+        activeFailover = new Failover(this, proxy, logger, config, activeStates, waiting);
 
-        listener = new FailoverListener(proxy, config, states, waiting, failover);
+        listener = new FailoverListener(proxy, config, activeStates, waiting, activeFailover);
         proxy.getEventManager().register(this, listener);
-        tasks.add(proxy.getScheduler().buildTask(this, new RecoveryMonitor(proxy, config, states, failover))
+        tasks.add(proxy.getScheduler().buildTask(this, new RecoveryMonitor(proxy, config, activeStates, activeFailover))
                 .repeat(config.recovery().pingInterval())
                 .schedule());
         tasks.add(proxy.getScheduler().buildTask(this, new WaitingActionBar(proxy, config, waiting))
                 .repeat(config.actionBar().interval())
                 .schedule());
-        tasks.add(proxy.getScheduler().buildTask(this, new WaitingTitles(proxy, config, waiting, states))
+        tasks.add(proxy.getScheduler().buildTask(this, new WaitingTitles(proxy, config, waiting, activeStates))
                 .repeat(config.titleAnimation().interval())
                 .schedule());
     }
@@ -100,6 +141,10 @@ public final class VelocityFailover {
     private void stop() {
         tasks.forEach(ScheduledTask::cancel);
         tasks.clear();
+        if (activeFailover != null) {
+            activeFailover.shutdown();
+            activeFailover = null;
+        }
         // Only the failover listener: unregistering everything of the plugin would drop the shutdown handler too.
         if (listener != null) {
             proxy.getEventManager().unregisterListener(this, listener);

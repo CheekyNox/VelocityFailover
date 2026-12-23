@@ -5,9 +5,10 @@ import net.kyori.adventure.text.Component;
 import pl.blixy.velocityFailover.config.FailoverConfig;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
-/** Shows the next spinner frame to everyone waiting on limbo; the frames are rendered once, at config load. */
+/** Shows the next spinner frame to everyone waiting on limbo; skips all work when nobody is waiting. */
 public final class WaitingActionBar implements Runnable {
 
     private final ProxyServer proxy;
@@ -24,14 +25,15 @@ public final class WaitingActionBar implements Runnable {
     @Override
     public void run() {
         List<Component> frames = config.actionBar().frames();
-        if (frames.isEmpty()) {
+        if (frames.isEmpty() || waiting.isEmpty()) {
             return;
         }
 
-        Component message = frames.get(frame);
+        Component template = frames.get(frame);
         frame = (frame + 1) % frames.size();
-        for (UUID uuid : waiting.all()) {
-            proxy.getPlayer(uuid).filter(config::isLimbo).ifPresent(player -> player.sendActionBar(message));
+        for (Map.Entry<UUID, String> entry : waiting.snapshot().entrySet()) {
+            Component message = FailoverConfig.withServer(template, entry.getValue());
+            proxy.getPlayer(entry.getKey()).filter(config::isLimbo).ifPresent(player -> player.sendActionBar(message));
         }
     }
 }

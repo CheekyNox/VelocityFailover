@@ -14,9 +14,9 @@ groups:
       - "spawn1"
       - "spawn2"
 
-# Recovery monitor settings (pings ONLY OFFLINE servers)
+# Recovery monitor settings (pings OFFLINE and RECOVERY servers)
 recovery:
-  # Interval between pings for offline servers (ms)
+  # Interval between pings for offline/recovering servers (ms)
   ping-interval-ms: 2000
   # Number of successful pings in a row = server considered ready for recovery
   pings-to-ready: 3
@@ -28,17 +28,21 @@ recovery:
   # Single ping timeout (ms)
   ping-timeout-ms: 2000
 
-# Kick reasons that indicate a server shutdown (checked via String.contains)
+# Kick reasons that indicate a server shutdown or crash (case-insensitive substring match)
 # If a player is kicked with one of these reasons, the server will be marked as offline
 shutdown-keywords:
   - "Server closed"
   - "Server shutting down"
+  - "Connection reset"
+  - "Read timed out"
 
-# Messages sent to players (MiniMessage format)
+# Messages sent to players (MiniMessage format). Supports {server} placeholder.
 messages:
   sent-to-limbo: "<red>The server is temporarily unavailable. You will be moved back automatically when it returns."
   reconnecting: "<green>The server is back online! Reconnecting..."
   connection-blocked: "<red>This server is currently unavailable. Please try again in a moment."
+  # Minimum delay between repeated connection-blocked messages/titles for the same player (ms)
+  connection-blocked-cooldown-ms: 1500
   # Action bar shown to players waiting on the limbo server. {spinner} is replaced with the current frame.
   # Set this to "" if the limbo server already sends its own action bar.
   waiting-action-bar: "<yellow>Connecting to the server <gray>{spinner}"
@@ -76,12 +80,13 @@ titles:
 
 # Client-side vanilla sounds. Set name to "" to disable either sound.
 sounds:
-  # Played with every waiting title frame.
+  # Played once when entering limbo (or on every waiting title frame if repeat is true).
   waiting:
     name: "minecraft:entity.experience_orb.pickup"
     source: "master"
     volume: 0.5
     pitch: 1.0
+    repeat: false
   # Played once when the target server enters recovery.
   connecting:
     name: "minecraft:entity.player.levelup"
